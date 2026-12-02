@@ -1,3 +1,4 @@
+import { repairOfficeGlb } from './glb-repair.js';
 // Read the bundled, local-only home office asset library.
 // No upload, account, or remote asset server is required.
 const root = new URL(import.meta.env.BASE_URL + 'home-office/', window.location.origin);
@@ -18,5 +19,6 @@ export async function fetchOfficeFile(path,expectedSize){
   if(!response.ok)throw new Error('Model missing: '+path);
   const data=await response.arrayBuffer();
   if(data.byteLength!==expectedSize||new TextDecoder().decode(data.slice(0,4))!=='glTF')throw new Error('Model file is missing or damaged: '+path);
-  return new File([data],path.split('/').pop(),{type:'model/gltf-binary'});
+  const repaired=repairOfficeGlb(data);
+  return new File([repaired.bytes],path.split('/').pop(),{type:'model/gltf-binary'});
 }

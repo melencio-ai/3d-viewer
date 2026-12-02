@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { supported, extension, loadModel } from './loaders.js';
 import './style.css';
 import { fetchOfficeCatalog, fetchOfficeFile } from './home-office.js';
+import { StudioLighting } from './lighting.js';
 
 const $ = id => document.getElementById(id);
 const buttons = query => [...document.querySelectorAll(query)];
@@ -12,7 +13,9 @@ const scene = new THREE.Scene();
 const canvas = $('canvas');
 let renderer;
 let entries = [], selected = null, seq = 0, loadVersion = 0, current = null, wrapper = null, mode = 'solid', mixer = null, clips = [], action = null, playing = true;
-let camera, perspective, orthographic, controls, grid, axes, clay;
+let camera, perspective, orthographic, controls, grid, axes, clay, lighting;
+let roomMode=false, savedHelpers=null, walking=false, walkPosition=null, walkYaw=0, walkPitch=0, dragPoint=null;
+const walkKeys=new Set();
 const backgrounds = {studio:'radial-gradient(ellipse at 50% 42%,#39434f,#202731 46%,#151921 90%)',dark:'#0d1117',light:'#aeb8c4'};
 function status(text, error=false){ $('status').textContent=text; $('statusDot').classList.toggle('error',error); }
 function start() {
@@ -25,10 +28,10 @@ function start() {
     for (const id of ['open','folder','emptyOpen','dropMini','demo','homeOffice']) $(id).disabled=true;
     return;
   }
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.2;
+  renderer.toneMappingExposure=1;
   renderer.setClearColor(0,0);
   perspective=new THREE.PerspectiveCamera(43,1,.01,200);
   orthographic=new THREE.OrthographicCamera(-2,2,2,-2,.01,200);
@@ -36,10 +39,7 @@ function start() {
   controls=new OrbitControls(camera,canvas);
   controls.enableDamping=true; controls.dampingFactor=.08; controls.minDistance=.15; controls.maxDistance=60;
   controls.autoRotateSpeed=1.5;
-  scene.add(new THREE.HemisphereLight(0xeaf6ff,0x444c58,2.2));
-  for(const [x,y,z,intensity,color] of [[4,6,5,3,0xffffff],[-4,2,-3,2,0xb3deff],[2,-1,-4,.6,0x91c8d1]]) {
-    const light=new THREE.DirectionalLight(color,intensity);light.position.set(x,y,z);scene.add(light);
-  }
+  lighting=new StudioLighting(scene,renderer);
   grid=new THREE.GridHelper(12,48,0x596a79,0x35424f);
   axes=new THREE.AxesHelper(1.25);
   scene.add(grid,axes);
@@ -49,8 +49,9 @@ function start() {
   const clock=new THREE.Clock();
   renderer.setAnimationLoop(()=>{
     const delta=Math.min(clock.getDelta(),.05);
-    if(mixer && playing) mixer.update(delta);
-    controls.update();renderer.render(scene,camera);
+    if(mixer && playing) {mixer.update(delta);lighting.invalidate();}
+    if(walking) updateWalk(delta); else controls.update();
+    renderer.render(scene,camera);
   });
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();status('Graphics context lost. Reload the page to recover.',true);});
   addDemo();
@@ -68,6 +69,7 @@ function updateOrtho(aspect=$('viewport').clientWidth/Math.max(1,$('viewport').c
 }
 function setProjection(useOrtho){
   if(!renderer)return;
+  if(walking){exitWalk();fit(new THREE.Vector3(3,2,3));}
   const next=useOrtho?orthographic:perspective;
   if(camera===next)return;
   next.position.copy(camera.position); next.quaternion.copy(camera.quaternion);
@@ -76,6 +78,7 @@ function setProjection(useOrtho){
 }
 function fit(direction){
   if(!renderer)return;
+  if(walking){exitWalk();direction=direction||new THREE.Vector3(3,2,3);}
   const dir=direction || camera.position.clone().sub(controls.target).normalize();
   if(!dir.lengthSq())dir.set(3,2,3).normalize();
   const aspect=$('viewport').clientWidth/Math.max(1,$('viewport').clientHeight);
@@ -111,6 +114,7 @@ function disposeModel(object){
   for(const tex of textures)tex.dispose();for(const geo of geometries)geo.dispose();
 }
 function unload(){
+  exitWalk();lighting?.configure(null,false,0);
   if(mixer){mixer.stopAllAction();if(current)mixer.uncacheRoot(current.object);}
   mixer=null;action=null;clips=[];
   if(wrapper){scene.remove(wrapper);wrapper=null;}
@@ -126,6 +130,10 @@ function showModel(result,entry){
   scene.add(wrapper);grid.position.y=-stats.size.y*scale/2-.005;
   axes.position.set(-1.35,grid.position.y,-1.35);
   result.object.traverse(child=>{if(child.isMesh){child.userData.originalMaterial=child.material;}});
+  const isOffice=entry.kind==='scene'||/^office_(cutaway|full)\.glb$/i.test(entry.name);
+  setRoomMode(isOffice);
+  lighting.configure(wrapper,roomMode,grid.position.y);
+  applyLighting();
   applyMode(mode);
   clips=result.animations || [];
   if(clips.length){
@@ -145,6 +153,7 @@ function applyMode(next){
     child.material=mode==='clay'?clay:original;
     for(const m of (Array.isArray(original)?original:[original]))if('wireframe' in m)m.wireframe=mode==='wire';
   });
+  lighting?.apply({mode});
 }
 function playClip(index){
   if(!mixer||!clips[index])return;
@@ -202,7 +211,7 @@ async function selectEntry(id){
   }
 }
 function clearView(){
-  ++loadVersion;unload();selected=null;$('empty').hidden=false;$('viewName').textContent='No model';$('name').textContent='No model';$('size').textContent='Open a file to inspect it';$('format').textContent='—';
+  ++loadVersion;unload();setRoomMode(false);selected=null;$('empty').hidden=false;$('viewName').textContent='No model';$('name').textContent='No model';$('size').textContent='Open a file to inspect it';$('format').textContent='—';
   for(const key of ['vertices','triangles','meshes','materials','width','height','depth'])$(key).textContent='—';
   status('Ready · open a 3D file');updateList();
 }
@@ -231,7 +240,8 @@ async function openOfficeLibrary(){
     const catalog=await fetchOfficeCatalog();
     const libraryEntries=catalog.items.map(item=>{
       const existing=entries.find(e=>e.libraryPath===item.path);
-      return existing || {id:++seq,name:item.name+'.glb',libraryPath:item.path,file:{size:item.size},files:[],refined:item.refined,kind:item.kind};
+      if(existing){existing.file.size=item.size;existing.kind=item.kind;return existing;}
+      return {id:++seq,name:item.name+'.glb',libraryPath:item.path,file:{size:item.size},files:[],refined:item.refined,kind:item.kind};
     });
     // Preserve user imports and avoid duplicate library entries on repeated clicks.
     entries=[...entries.filter(e=>!e.libraryPath),...libraryEntries];
@@ -256,7 +266,96 @@ buttons('[data-mode]').forEach(b=>b.onclick=()=>applyMode(b.dataset.mode));
 buttons('[data-view]').forEach(b=>b.onclick=()=>fit(new THREE.Vector3(...directions[b.dataset.view])));
 $('fit').onclick=()=>fit();$('grid').onchange=e=>{if(grid)grid.visible=e.target.checked;};$('axes').onchange=e=>{if(axes)axes.visible=e.target.checked;};
 $('spin').onchange=e=>{if(controls)controls.autoRotate=e.target.checked;};$('ortho').onchange=e=>setProjection(e.target.checked);
-$('background').onchange=e=>$('viewport').style.background=backgrounds[e.target.value];
+function applyBackground(){
+  const value=$('background').value;
+  $('viewport').style.background=value==='studio'&&roomMode
+    ? ($('lightingPreset').value==='night'?'radial-gradient(ellipse at 50% 40%,#3b475c,#171d29)':'radial-gradient(ellipse at 50% 38%,#e2eaf1,#a5b2c1)')
+    : backgrounds[value];
+}
+function applyLighting(){
+  if(!lighting)return;
+  const exposure=Number($('exposure').value),intensity=Number($('lightIntensity').value);
+  $('exposureValue').textContent=exposure.toFixed(2);$('lightIntensityValue').textContent=intensity.toFixed(2);
+  lighting.apply({preset:$('lightingPreset').value,exposure,intensity,reflections:$('reflections').checked,shadows:$('shadows').checked,outside:$('outside').checked,mode});
+  applyBackground();
+}
+function setRoomMode(value){
+  if(value!==roomMode){
+    if(value){
+      savedHelpers={grid:$('grid').checked,axes:$('axes').checked};
+      $('grid').checked=false;$('axes').checked=false;
+      $('lightingPreset').value='day';
+    } else {
+      if(savedHelpers){$('grid').checked=savedHelpers.grid;$('axes').checked=savedHelpers.axes;}
+      savedHelpers=null;$('lightingPreset').value='studio';
+    }
+  }
+  roomMode=value;$('walk').hidden=!value;$('outsideSetting').hidden=!value;
+  if(grid)grid.visible=$('grid').checked;
+  if(axes)axes.visible=$('axes').checked;
+  applyBackground();
+}
+$('background').onchange=applyBackground;
+for(const id of ['lightingPreset','exposure','lightIntensity','reflections','shadows','outside'])$(id).addEventListener('input',applyLighting);
+function enterWalk(){
+  if(!roomMode||!wrapper||!renderer)return;
+  if(walking)return;
+  $('ortho').checked=false;setProjection(false);
+  controls.enabled=false;controls.autoRotate=false;walking=true;
+  walkPosition=new THREE.Vector3(.7,1.67,1.12);
+  wrapper.updateMatrixWorld(true);
+  camera.position.copy(wrapper.localToWorld(walkPosition.clone()));
+  camera.lookAt(wrapper.localToWorld(new THREE.Vector3(-.5,1.2,-1.5)));
+  const euler=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');
+  walkYaw=euler.y;walkPitch=euler.x;
+  $('walk').classList.add('active');$('walk').textContent='Exit walk';
+  $('viewportHint').textContent='WASD / arrows to move · Drag to look · Esc to exit';
+  canvas.style.cursor='grab';walkKeys.clear();
+}
+function exitWalk(){
+  if(!walking)return;
+  walking=false;walkKeys.clear();dragPoint=null;
+  controls.enabled=true;controls.autoRotate=$('spin').checked;
+  $('walk').classList.remove('active');$('walk').textContent='Walk';
+  $('viewportHint').textContent='Drag to orbit · Right drag to pan · Scroll to zoom';
+  canvas.style.cursor='';
+}
+function updateWalk(delta){
+  if(!wrapper||!walkPosition)return;
+  const forward=(walkKeys.has('w')||walkKeys.has('arrowup')?1:0)-(walkKeys.has('s')||walkKeys.has('arrowdown')?1:0);
+  const side=(walkKeys.has('d')||walkKeys.has('arrowright')?1:0)-(walkKeys.has('a')||walkKeys.has('arrowleft')?1:0);
+  const length=Math.hypot(forward,side)||1, speed=1.1*delta/length;
+  walkPosition.x=THREE.MathUtils.clamp(walkPosition.x+(-Math.sin(walkYaw)*forward+Math.cos(walkYaw)*side)*speed,-1.63,1.63);
+  walkPosition.z=THREE.MathUtils.clamp(walkPosition.z+(-Math.cos(walkYaw)*forward-Math.sin(walkYaw)*side)*speed,-1.83,1.83);
+  camera.position.copy(wrapper.localToWorld(walkPosition.clone()));
+  camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
+}
+$('walk').onclick=()=>{if(walking){exitWalk();fit(new THREE.Vector3(3,2,3));}else enterWalk();};
+canvas.addEventListener('pointerdown',event=>{
+  if(!walking||event.button!==0)return;
+  dragPoint={x:event.clientX,y:event.clientY,id:event.pointerId};canvas.setPointerCapture(event.pointerId);canvas.style.cursor='grabbing';
+});
+canvas.addEventListener('pointermove',event=>{
+  if(!walking||!dragPoint||dragPoint.id!==event.pointerId)return;
+  walkYaw-=(event.clientX-dragPoint.x)*.004;
+  walkPitch=THREE.MathUtils.clamp(walkPitch-(event.clientY-dragPoint.y)*.004,-1.42,1.42);
+  dragPoint.x=event.clientX;dragPoint.y=event.clientY;
+});
+function endDrag(){dragPoint=null;if(walking)canvas.style.cursor='grab';}
+canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
+window.addEventListener('keydown',event=>{
+  if(!walking||event.ctrlKey||event.metaKey||['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;
+  const key=event.key.toLowerCase();
+  if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){event.preventDefault();walkKeys.add(key);}
+  if(key==='escape'){exitWalk();fit(new THREE.Vector3(3,2,3));}
+});
+window.addEventListener('keyup',event=>walkKeys.delete(event.key.toLowerCase()));
+window.addEventListener('blur',()=>{walkKeys.clear();endDrag();});
+$('fullscreen').onclick=async()=>{
+  try { if(document.fullscreenElement)await document.exitFullscreen();else await $('viewport').requestFullscreen(); }
+  catch(error){status('Fullscreen unavailable: '+error.message,true);}
+};
+document.addEventListener('fullscreenchange',()=>{$('fullscreen').textContent=document.fullscreenElement?'Exit full':'Full';resize();});
 $('clips').onchange=e=>playClip(Number(e.target.value));
 $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause animation':'Play animation';};
 $('shot').onclick=()=>{

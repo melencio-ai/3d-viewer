@@ -28,9 +28,9 @@
     <div id="dragOverlay" class="drag-overlay" hidden>Drop 3D files to preview</div>
     <div class="viewport-bottom">
       <div class="seg"><button data-view="iso" title="Isometric">ISO</button><button data-view="front">Front</button><button data-view="right">Right</button><button data-view="top">Top</button></div>
-      <div class="seg"><button id="fit" title="Fit model (F)">Fit</button><button id="shot" title="Save screenshot">PNG</button></div>
+      <div class="seg"><button id="walk" title="First-person office view" hidden>Walk</button><button id="fit" title="Fit model (F)">Fit</button><button id="fullscreen" title="Toggle fullscreen">Full</button><button id="shot" title="Save screenshot">PNG</button></div>
     </div>
-    <div class="hint">Drag to orbit · Right drag to pan · Scroll to zoom</div>
+    <div class="hint" id="viewportHint">Drag to orbit · Right drag to pan · Scroll to zoom</div>
   </main>
   <aside id="inspectorPanel" class="panel right">
     <div class="panel-title">INSPECTOR <span>◈</span></div>
@@ -43,6 +43,14 @@
       <label class="setting">Auto rotate <input id="spin" type="checkbox" /></label>
       <label class="setting">Orthographic <input id="ortho" type="checkbox" /></label>
       <label class="setting">Background <select id="background"><option value="studio">Studio</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+    </section>
+    <section id="lightingPanel"><h3>LIGHTING</h3>
+      <label class="setting">Preset <select id="lightingPreset"><option value="studio">Studio</option><option value="day">Daylight</option><option value="night">Evening</option></select></label>
+      <label class="setting range-setting" for="exposure">Exposure <output id="exposureValue">1.00</output></label><input class="light-range" id="exposure" type="range" min="0.5" max="1.8" step="0.05" value="1" />
+      <label class="setting range-setting" for="lightIntensity">Intensity <output id="lightIntensityValue">1.00</output></label><input class="light-range" id="lightIntensity" type="range" min="0.3" max="1.8" step="0.05" value="1" />
+      <label class="setting">Environment reflections <input id="reflections" type="checkbox" checked /></label>
+      <label class="setting">Soft shadows <input id="shadows" type="checkbox" checked /></label>
+      <label class="setting" id="outsideSetting" hidden>Window view <input id="outside" type="checkbox" checked /></label>
     </section>
     <section id="animationPanel" hidden><h3>ANIMATION</h3><select id="clips" aria-label="Animation"></select><button id="play">Pause animation</button></section>
   </aside>

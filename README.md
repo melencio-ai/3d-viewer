@@ -42,3 +42,18 @@ The Home Office library button reads the bundled models from `public/home-office
 For the initial installation, extract the provided `home-office-github-update.zip` at the repository root (not inside an additional folder). This creates `public/home-office/`. Verify that `public/home-office/catalog.json` exists. Commit that folder to keep the binary assets in GitHub. If the package is already committed, `git pull origin main` is sufficient.
 
 All assets are served locally by Vite. The cutaway uses the original room placement coordinates. The remaining 26 furniture and architecture assets are the original basic models; only the first nine have been refined.
+
+## Office material and rendering correction
+
+If you installed the complete 35-asset library before this update, stop Vite and run:
+
+```powershell
+cd "$HOME\3d-viewer"
+git pull origin main
+npm.cmd run repair:office
+npm.cmd run dev -- --open
+```
+
+The repair corrects the specific textured base-color multiplier of 1/255 (all four components) to 1.0. It preserves all GLB binary chunks and geometry, updates catalog sizes and SHA-256 hashes, and is safe to repeat. The library also repairs matching legacy materials at load time, so it works without modifying files. Other imported models are not altered. To persist corrected binaries in your GitHub project, run `git add public/home-office`, commit and push. If an earlier partial asset extraction causes a checksum error, re-extract the complete original ZIP before repairing. This app does not require an external environment map or texture server.
+
+The renderer includes procedural environment reflections, soft shadow maps, daylight/evening/studio presets, adjustable exposure and lighting, and a procedural outdoor window backdrop. Office scenes hide the grid and axes by default; asset previews restore your earlier settings. Use **Walk** on an assembled office for first-person navigation (WASD/arrow keys, drag to look, Esc to exit); movement is bounded to the room, but does not collide with furniture. **Full** toggles fullscreen. Small hardware is excluded from shadow casting for performance. The window view is a stylized, local texture rather than a photoreal outdoor scene. Rendering has not been browser-tested in the development environment; WebGL 2 and adequate graphics memory are required.
