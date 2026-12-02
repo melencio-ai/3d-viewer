@@ -351,11 +351,63 @@ window.addEventListener('keydown',event=>{
 });
 window.addEventListener('keyup',event=>walkKeys.delete(event.key.toLowerCase()));
 window.addEventListener('blur',()=>{walkKeys.clear();endDrag();});
-$('fullscreen').onclick=async()=>{
-  try { if(document.fullscreenElement)await document.exitFullscreen();else await $('viewport').requestFullscreen(); }
-  catch(error){status('Fullscreen unavailable: '+error.message,true);}
-};
-document.addEventListener('fullscreenchange',()=>{$('fullscreen').textContent=document.fullscreenElement?'Exit full':'Full';resize();});
+// Fullscreen the canvas container, preserving orbit, view and screenshot controls.
+const viewport=$('viewport');
+const fullscreenButton=$('fullscreen');
+let fullscreenBusy=false;
+function isViewportExpanded(){
+  return document.fullscreenElement===viewport||viewport.classList.contains('viewport-maximized');
+}
+function syncFullscreen(){
+  const expanded=isViewportExpanded();
+  const fallback=viewport.classList.contains('viewport-maximized');
+  fullscreenButton.setAttribute('aria-pressed',String(expanded));
+  fullscreenButton.setAttribute('aria-label',expanded?'Exit fullscreen viewport':'Enter fullscreen viewport');
+  fullscreenButton.title=expanded?'Exit fullscreen (Esc or Shift+F)':'Fullscreen viewport (Shift+F)';
+  fullscreenButton.querySelector('.expand-icon').hidden=expanded;
+  fullscreenButton.querySelector('.collapse-icon').hidden=!expanded;
+  document.body.classList.toggle('viewport-expanded',expanded);
+  document.body.classList.toggle('viewport-fallback',fallback);
+  // Resize only; do not reset the current camera, selected model or walk mode.
+  requestAnimationFrame(resize);
+}
+async function toggleFullscreen(){
+  if(fullscreenBusy)return;
+  fullscreenBusy=true;
+  try{
+    if(viewport.classList.contains('viewport-maximized')){
+      viewport.classList.remove('viewport-maximized');
+    }else if(document.fullscreenElement===viewport){
+      await document.exitFullscreen();
+    }else{
+      try{
+        if(!document.fullscreenEnabled||!viewport.requestFullscreen)throw new Error('Native fullscreen unavailable');
+        await viewport.requestFullscreen();
+      }catch(error){
+        // Maximize the viewport within the browser if native fullscreen is blocked.
+        viewport.classList.add('viewport-maximized');
+        status('Viewport maximized in browser. Press Esc to restore.');
+      }
+    }
+  }catch(error){status('Unable to change fullscreen: '+error.message,true);}
+  finally{fullscreenBusy=false;syncFullscreen();}
+}
+fullscreenButton.addEventListener('click',toggleFullscreen);
+document.addEventListener('fullscreenchange',syncFullscreen);
+window.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&viewport.classList.contains('viewport-maximized')){
+    viewport.classList.remove('viewport-maximized');
+    syncFullscreen();
+    event.preventDefault();
+    return;
+  }
+  if(event.repeat||event.ctrlKey||event.metaKey||event.altKey||
+    ['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)||
+    document.activeElement?.isContentEditable)return;
+  if(event.shiftKey&&event.key.toLowerCase()==='f'){
+    event.preventDefault();toggleFullscreen();
+  }
+});
 $('clips').onchange=e=>playClip(Number(e.target.value));
 $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause animation':'Play animation';};
 $('shot').onclick=()=>{
@@ -364,5 +416,5 @@ $('shot').onclick=()=>{
 };
 $('toggleModels').onclick=()=>{$('modelsPanel').classList.toggle('visible');$('inspectorPanel').classList.remove('visible');};
 $('toggleInspector').onclick=()=>{$('inspectorPanel').classList.toggle('visible');$('modelsPanel').classList.remove('visible');};
-window.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||['INPUT','SELECT','BUTTON'].includes(document.activeElement?.tagName))return;if(e.key.toLowerCase()==='f')fit();if(e.key==='Escape')buttons('.panel.visible').forEach(p=>p.classList.remove('visible'));});
+window.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||['INPUT','SELECT','BUTTON'].includes(document.activeElement?.tagName))return;if(!e.shiftKey&&e.key.toLowerCase()==='f')fit();if(e.key==='Escape')buttons('.panel.visible').forEach(p=>p.classList.remove('visible'));});
 start();
