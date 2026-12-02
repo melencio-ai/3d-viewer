@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#151921" />
+<title>Meshroom — 3D Viewer</title>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><div class="logo">⬡</div><div><strong>Meshroom</strong><small>3D workspace</small></div></div>
+  <div class="top-actions"><span class="privacy"><i></i> Local files only</span><button id="folder">Open folder</button><button id="open" class="primary">＋ Open files</button></div>
+</header>
+<div class="workspace">
+  <aside id="modelsPanel" class="panel left">
+    <div class="panel-title">MODELS <span id="count">0</span></div>
+    <button id="dropMini" class="drop-mini"><b>＋ Add 3D files</b><small>Drag and drop anywhere</small></button>
+    <div id="models" class="model-list"></div>
+    <div class="aside-bottom"><button id="demo">Load sample model</button><button id="clear">Clear workspace</button><small>GLB · GLTF · STL · OBJ · PLY<br>FBX · 3MF · DAE</small></div>
+  </aside>
+  <main id="viewport">
+    <canvas id="canvas" aria-label="Interactive 3D viewport"></canvas>
+    <div class="viewport-top">
+      <div class="view-title"><span>VIEWPORT</span><strong id="viewName">No model</strong></div>
+      <div class="seg"><button data-mode="solid" class="active" title="Solid">Solid</button><button data-mode="wire">Wireframe</button><button data-mode="clay">Clay</button></div>
+    </div>
+    <div id="empty" class="empty"><div class="empty-icon">⬡</div><h2>Drop a 3D model here</h2><p>Open a file or a folder with its companion assets.</p><button class="primary" id="emptyOpen">Browse files</button></div>
+    <div id="dragOverlay" class="drag-overlay" hidden>Drop 3D files to preview</div>
+    <div class="viewport-bottom">
+      <div class="seg"><button data-view="iso" title="Isometric">ISO</button><button data-view="front">Front</button><button data-view="right">Right</button><button data-view="top">Top</button></div>
+      <div class="seg"><button id="fit" title="Fit model (F)">Fit</button><button id="shot" title="Save screenshot">PNG</button></div>
+    </div>
+    <div class="hint">Drag to orbit · Right drag to pan · Scroll to zoom</div>
+  </main>
+  <aside id="inspectorPanel" class="panel right">
+    <div class="panel-title">INSPECTOR <span>◈</span></div>
+    <section><div class="file-badge" id="format">—</div><h2 id="name">No model</h2><small id="size">Open a file to inspect it</small></section>
+    <section><h3>GEOMETRY</h3><dl><dt>Vertices</dt><dd id="vertices">—</dd><dt>Triangles</dt><dd id="triangles">—</dd><dt>Meshes</dt><dd id="meshes">—</dd><dt>Materials</dt><dd id="materials">—</dd></dl></section>
+    <section><h3>BOUNDS <small>model units</small></h3><dl><dt>Width (X)</dt><dd id="width">—</dd><dt>Height (Y)</dt><dd id="height">—</dd><dt>Depth (Z)</dt><dd id="depth">—</dd></dl></section>
+    <section><h3>DISPLAY</h3>
+      <label class="setting">Grid <input id="grid" type="checkbox" checked /></label>
+      <label class="setting">Axes <input id="axes" type="checkbox" checked /></label>
+      <label class="setting">Auto rotate <input id="spin" type="checkbox" /></label>
+      <label class="setting">Orthographic <input id="ortho" type="checkbox" /></label>
+      <label class="setting">Background <select id="background"><option value="studio">Studio</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+    </section>
+    <section id="animationPanel" hidden><h3>ANIMATION</h3><select id="clips" aria-label="Animation"></select><button id="play">Pause animation</button></section>
+  </aside>
+</div>
+<footer><div><span id="statusDot"></span><span id="status" role="status">Starting renderer…</span></div><div class="mobile-actions"><button id="toggleModels">Models</button><button id="toggleInspector">Inspector</button></div><small>WebGL 2 · Meshroom</small></footer>
+<input id="files" type="file" multiple hidden />
+<input id="folderFiles" type="file" webkitdirectory multiple hidden />
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
