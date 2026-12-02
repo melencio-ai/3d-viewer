@@ -34,3 +34,11 @@ Drag multiple files into the window or choose a folder to preserve relative path
 Requires WebGL 2.0 and hardware/browser support. Proprietary CAD formats (STEP, IGES, native Blender, DWG) and Draco/KTX2-compressed glTF are not supported in this release. Export them to GLB/STL/OBJ first. Loader compatibility depends on the file's version and features. There is no model editing, conversion or persistence across reloads. External remote model assets are blocked; choose local companion files together. npm installation requires internet; subsequent local use does not require remote model uploads.
 
 Built with Three.js and Vite. The development server is bound to loopback.
+
+## Home Office asset library
+
+The Home Office library button reads the bundled models from `public/home-office/catalog.json`. The office package includes 35 individual GLB files, nine refined originals, and updated cutaway and enclosed scenes. Once the package has been installed, clicking **Home Office library** opens the assembled cutaway and lists every model. Select a model to inspect it independently.
+
+For the initial installation, extract the provided `home-office-github-update.zip` at the repository root (not inside an additional folder). This creates `public/home-office/`. Verify that `public/home-office/catalog.json` exists. Commit that folder to keep the binary assets in GitHub. If the package is already committed, `git pull origin main` is sufficient.
+
+All assets are served locally by Vite. The cutaway uses the original room placement coordinates. The remaining 26 furniture and architecture assets are the original basic models; only the first nine have been refined.

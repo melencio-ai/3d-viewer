@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { supported, extension, loadModel } from './loaders.js';
 import './style.css';
+import { fetchOfficeCatalog, fetchOfficeFile } from './home-office.js';
 
 const $ = id => document.getElementById(id);
 const buttons = query => [...document.querySelectorAll(query)];
@@ -21,7 +22,7 @@ function start() {
     status('WebGL 2 unavailable. Enable hardware acceleration or try another browser.',true);
     $('empty').querySelector('h2').textContent='WebGL 2 is unavailable';
     $('empty').querySelector('p').textContent='Enable hardware acceleration or open Meshroom in Chrome or Edge.';
-    for (const id of ['open','folder','emptyOpen','dropMini','demo']) $(id).disabled=true;
+    for (const id of ['open','folder','emptyOpen','dropMini','demo','homeOffice']) $(id).disabled=true;
     return;
   }
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -185,7 +186,12 @@ async function selectEntry(id){
   selected=id;updateList();const version=++loadVersion;
   status('Loading '+entry.name+'…');let result;
   try{
-    result=entry.demo?sample():await loadModel(entry.file,entry.files);
+    if(entry.demo) result=sample();
+    else if(entry.libraryPath){
+      const file=await fetchOfficeFile(entry.libraryPath,entry.file.size);
+      if(version!==loadVersion)return;
+      result=await loadModel(file,[file]);
+    } else result=await loadModel(entry.file,entry.files);
     if(version!==loadVersion){disposeModel(result.object);result.release();return;}
     showModel(result,entry);
   }catch(error){
@@ -216,6 +222,27 @@ function importFiles(list){
   const added=models.map(file=>({id:++seq,name:file.name,file,files}));
   entries.push(...added);selectEntry(added[0].id);
 }
+async function openOfficeLibrary(){
+  if(!renderer)return;
+  const button=$('homeOffice');
+  button.disabled=true;
+  status('Loading home office library…');
+  try{
+    const catalog=await fetchOfficeCatalog();
+    const libraryEntries=catalog.items.map(item=>{
+      const existing=entries.find(e=>e.libraryPath===item.path);
+      return existing || {id:++seq,name:item.name+'.glb',libraryPath:item.path,file:{size:item.size},files:[],refined:item.refined,kind:item.kind};
+    });
+    // Preserve user imports and avoid duplicate library entries on repeated clicks.
+    entries=[...entries.filter(e=>!e.libraryPath),...libraryEntries];
+    updateList();
+    const first=libraryEntries.find(e=>e.kind==='scene')||libraryEntries[0];
+    if(first)await selectEntry(first.id);
+  }catch(error){
+    status(error.message||'Unable to load the office library',true);
+  }finally{button.disabled=false;}
+}
+$('homeOffice').onclick=openOfficeLibrary;
 for(const id of ['open','emptyOpen','dropMini'])$(id).onclick=()=>$('files').click();
 $('folder').onclick=()=>$('folderFiles').click();
 for(const id of ['files','folderFiles'])$(id).onchange=e=>{importFiles(e.target.files);e.target.value='';};
